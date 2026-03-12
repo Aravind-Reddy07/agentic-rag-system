@@ -7,7 +7,8 @@ logger = logging.getLogger(__name__)
 
 
 def generate(state: GraphState) -> dict:
-    logger.info("Generating response")
+    retry_count = state.get("retry_count", 0)
+    logger.info(f"Generating response (attempt {retry_count + 1})")
     question = state["question"]
     documents = state["documents"]
 
@@ -44,4 +45,5 @@ def generate(state: GraphState) -> dict:
         "question": question,
         "documents": documents,
         "citations": citations,
+        "retry_count": retry_count + 1,
     }

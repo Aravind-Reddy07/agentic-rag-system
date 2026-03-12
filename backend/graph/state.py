@@ -13,3 +13,4 @@ class GraphState(TypedDict):
     session_id: Optional[str]
     intent: Optional[str]
     tool_output: Optional[str]
+    retry_count: int

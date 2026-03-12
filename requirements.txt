@@ -15,7 +15,7 @@ langchain-tavily>=0.1.0
 langgraph>=0.2.0
 
 # Vector store
-pinecone-client>=3.0.0
+pinecone>=5.0.0
 
 # Document processing
 pypdf>=4.0.0

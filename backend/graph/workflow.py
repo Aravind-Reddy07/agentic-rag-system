@@ -19,6 +19,7 @@ GRADE = "grade"
 WEB_SEARCH = "web_search"
 GENERATE = "generate"
 TOOL_EXECUTE = "tool_execute"
+MAX_RETRIES = 3
 
 
 def route_question(state: GraphState) -> str:
@@ -42,9 +43,15 @@ def check_generation_quality(state: GraphState) -> str:
     generation = state["generation"]
     question = state["question"]
     documents = state["documents"]
+    retry_count = state.get("retry_count", 0)
 
+    if retry_count >= MAX_RETRIES:
+        logger.warning(f"Max retries ({MAX_RETRIES}) reached, returning current generation")
+        return "useful"
+
+    formatted_docs = "\n\n".join(doc.page_content for doc in documents) if documents else ""
     hallucination_score = hallucination_grader.invoke(
-        {"generation": generation, "documents": documents}
+        {"generation": generation, "documents": formatted_docs}
     )
     if hallucination_score.binary_score.lower() == "yes":
         answer_score = answer_grader.invoke(

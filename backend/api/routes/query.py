@@ -67,6 +67,7 @@ async def query_rag(request: QueryRequest):
                 "session_id": session_id,
                 "intent": None,
                 "tool_output": None,
+                "retry_count": 0,
             }
         )
     except Exception as e:

@@ -7,7 +7,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
-from backend.api.routes import health, query, upload
+from backend.api.routes import health, query, search, summarize, upload
 from backend.config.settings import get_settings
 from backend.utils.logging import setup_logging
 
@@ -60,3 +60,5 @@ async def request_logging(request: Request, call_next):
 app.include_router(health.router, tags=["Health"])
 app.include_router(upload.router, prefix="/api", tags=["Upload"])
 app.include_router(query.router, prefix="/api", tags=["Query"])
+app.include_router(search.router, prefix="/api", tags=["Search"])
+app.include_router(summarize.router, prefix="/api", tags=["Summarize"])
