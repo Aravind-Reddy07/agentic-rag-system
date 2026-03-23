@@ -2,7 +2,7 @@ import logging
 from typing import Literal
 
 from langchain_core.prompts import ChatPromptTemplate
-from langchain_openai import ChatOpenAI
+from langchain_mistralai import ChatMistralAI
 from pydantic import BaseModel, Field
 
 from backend.config.settings import get_settings
@@ -29,7 +29,7 @@ class IntentClassification(BaseModel):
     )
 
 
-llm = ChatOpenAI(model=settings.OPENAI_MODEL, temperature=0)
+llm = ChatMistralAI(model=settings.MISTRAL_MODEL, temperature=0, api_key=settings.MISTRAL_API_KEY)
 structured_llm = llm.with_structured_output(IntentClassification)
 
 intent_prompt = ChatPromptTemplate.from_messages(

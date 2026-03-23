@@ -4,14 +4,14 @@ from typing import List
 from langchain_core.documents import Document
 from langchain_core.output_parsers import StrOutputParser
 from langchain_core.prompts import ChatPromptTemplate
-from langchain_openai import ChatOpenAI
+from langchain_mistralai import ChatMistralAI
 
 from backend.config.settings import get_settings
 
 logger = logging.getLogger(__name__)
 settings = get_settings()
 
-llm = ChatOpenAI(model=settings.OPENAI_MODEL, temperature=0)
+llm = ChatMistralAI(model=settings.MISTRAL_MODEL, temperature=0, api_key=settings.MISTRAL_API_KEY)
 
 response_prompt = ChatPromptTemplate.from_messages(
     [

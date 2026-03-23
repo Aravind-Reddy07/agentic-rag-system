@@ -1,9 +1,28 @@
 import logging
 
+from langchain_core.messages import AIMessage, HumanMessage
+
+from backend.config.settings import get_settings
 from backend.graph.chains.generation import generation_chain
 from backend.graph.state import GraphState
 
 logger = logging.getLogger(__name__)
+settings = get_settings()
+
+
+def _history_to_messages(history: list) -> list:
+    limit = settings.CHAT_GENERATION_HISTORY_MESSAGES
+    msgs = []
+    for h in (history or [])[-limit:]:
+        role = h.get("role")
+        content = (h.get("content") or "").strip()
+        if not content:
+            continue
+        if role == "user":
+            msgs.append(HumanMessage(content=content))
+        elif role == "assistant":
+            msgs.append(AIMessage(content=content))
+    return msgs
 
 
 def generate(state: GraphState) -> dict:
@@ -23,7 +42,15 @@ def generate(state: GraphState) -> dict:
         else ""
     )
 
-    generation = generation_chain.invoke({"question": question, "context": context})
+    chat_history = _history_to_messages(state.get("chat_history") or [])
+
+    generation = generation_chain.invoke(
+        {
+            "chat_history": chat_history,
+            "question": question,
+            "context": context,
+        }
+    )
 
     citations = []
     if documents:

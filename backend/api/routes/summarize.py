@@ -1,8 +1,9 @@
 import logging
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
+from backend.api.deps import AuthContext, get_auth_context
 from backend.tools.document_search import search_documents
 from backend.tools.document_summarizer import summarize_documents
 from backend.utils.guardrails import validate_query
@@ -22,13 +23,13 @@ class SummarizeResponse(BaseModel):
 
 
 @router.post("/summarize", response_model=SummarizeResponse)
-async def summarize(request: SummarizeRequest):
+async def summarize(request: SummarizeRequest, ctx: AuthContext = Depends(get_auth_context)):
     is_valid, error = validate_query(request.query)
     if not is_valid:
         raise HTTPException(status_code=400, detail=error)
 
     try:
-        docs = search_documents(query=request.query, top_k=request.top_k)
+        docs = search_documents(query=request.query, top_k=request.top_k, user_id=ctx.user.id)
     except Exception as e:
         logger.error(f"Retrieval error for summarize: {e}")
         raise HTTPException(status_code=500, detail="Failed to retrieve documents")

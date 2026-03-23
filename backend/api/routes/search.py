@@ -1,9 +1,10 @@
 import logging
 from typing import Optional
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
+from backend.api.deps import AuthContext, get_auth_context
 from backend.tools.document_search import search_documents
 from backend.utils.guardrails import validate_query
 
@@ -30,7 +31,7 @@ class SearchResponse(BaseModel):
 
 
 @router.post("/search", response_model=SearchResponse)
-async def search(request: SearchRequest):
+async def search(request: SearchRequest, ctx: AuthContext = Depends(get_auth_context)):
     is_valid, error = validate_query(request.query)
     if not is_valid:
         raise HTTPException(status_code=400, detail=error)
@@ -40,6 +41,7 @@ async def search(request: SearchRequest):
             query=request.query,
             top_k=request.top_k,
             source_filter=request.source_filter,
+            user_id=ctx.user.id,
         )
     except Exception as e:
         logger.error(f"Search error: {e}")

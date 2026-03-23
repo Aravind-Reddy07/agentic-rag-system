@@ -42,14 +42,24 @@ def upsert_documents(documents: List[Document], namespace: str = "") -> int:
 
     vectors = []
     for i, (doc, embedding) in enumerate(zip(documents, embeddings)):
+        md = doc.metadata or {}
         metadata = {
             "text": doc.page_content[:1000],
-            "source": doc.metadata.get("source", "unknown"),
-            "filename": doc.metadata.get("filename", "unknown"),
-            "chunk_index": doc.metadata.get("chunk_index", i),
+            "source": md.get("source", "unknown"),
+            "filename": md.get("filename", "unknown"),
+            "doc_type": md.get("doc_type", "general"),
+            "chunk_index": md.get("chunk_index", i),
         }
-        vec_id = f"{doc.metadata.get('filename', 'doc')}_{i}"
-        vectors.append({"id": vec_id, "values": embedding, "metadata": metadata})
+        uid = md.get("user_id")
+        cid = md.get("company_id")
+        if uid is not None:
+            metadata["user_id"] = float(uid)
+        if cid is not None:
+            metadata["company_id"] = float(cid)
+        safe_fn = str(md.get("filename", "doc"))[:80].replace("/", "_")
+        prefix = f"u{int(uid)}_" if uid is not None else ""
+        vec_id = f"{prefix}{safe_fn}_{i}"
+        vectors.append({"id": vec_id[:512], "values": embedding, "metadata": metadata})
 
     batch_size = 100
     for i in range(0, len(vectors), batch_size):
@@ -69,12 +79,13 @@ def query_vectors(
     index = get_pinecone_index()
     query_embedding = embed_query(query)
 
+    eff_filter = filter_dict
     results = index.query(
         vector=query_embedding,
         top_k=top_k or settings.RETRIEVER_K,
         include_metadata=True,
         namespace=namespace,
-        filter=filter_dict,
+        filter=eff_filter,
     )
 
     documents = []
@@ -85,6 +96,7 @@ def query_vectors(
             metadata={
                 "source": metadata.get("source", "unknown"),
                 "filename": metadata.get("filename", "unknown"),
+                "doc_type": metadata.get("doc_type", "general"),
                 "score": match.score,
                 "chunk_index": metadata.get("chunk_index", 0),
             },
@@ -112,3 +124,12 @@ def hybrid_search(
 def delete_by_source(source: str, namespace: str = "") -> None:
     index = get_pinecone_index()
     index.delete(filter={"source": source}, namespace=namespace)
+
+
+def delete_by_user_and_source(user_id: int, source: str, namespace: str = "") -> None:
+    """Remove synced vectors for one tenant (multi-tenant re-sync)."""
+    index = get_pinecone_index()
+    index.delete(
+        filter={"$and": [{"user_id": {"$eq": float(user_id)}}, {"source": {"$eq": source}}]},
+        namespace=namespace,
+    )

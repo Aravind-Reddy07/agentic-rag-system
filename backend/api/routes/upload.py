@@ -1,57 +1,55 @@
 import logging
-import os
-import uuid
+from typing import Optional
 
-from fastapi import APIRouter, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from sqlalchemy.orm import Session
 
-from backend.config.settings import get_settings
-from backend.retrieval.ingestion import ingest_file
-from backend.retrieval.vectorstore import upsert_documents
-from backend.services.queue import publish_task
+from backend.api.deps import AuthContext, get_auth_context
+from backend.database.connection import get_db
+from backend.services.document_service import document_service
+from backend.services.tenancy import user_owns_company
 from backend.utils.guardrails import validate_file
 
 logger = logging.getLogger(__name__)
-settings = get_settings()
 router = APIRouter()
 
 
 @router.post("/upload")
-async def upload_document(file: UploadFile = File(...)):
+async def upload_document(
+    ctx: AuthContext = Depends(get_auth_context),
+    db: Session = Depends(get_db),
+    file: UploadFile = File(...),
+    company_id: Optional[int] = Form(None),
+):
     is_valid, error = validate_file(file.filename, file.size or 0)
     if not is_valid:
         raise HTTPException(status_code=400, detail=error)
 
-    file_id = str(uuid.uuid4())[:8]
-    file_path = os.path.join(settings.UPLOAD_DIR, f"{file_id}_{file.filename}")
-    os.makedirs(settings.UPLOAD_DIR, exist_ok=True)
+    cid = company_id
+    if cid is None:
+        if not ctx.company_ids:
+            raise HTTPException(status_code=400, detail="No company linked to your account")
+        cid = ctx.company_ids[0]
+    elif not user_owns_company(db, ctx.user.id, cid):
+        raise HTTPException(status_code=403, detail="Not allowed for this company")
+
+    file_bytes = await file.read()
 
     try:
-        content = await file.read()
-        with open(file_path, "wb") as f:
-            f.write(content)
+        result = document_service.upload_and_process(
+            file_bytes=file_bytes,
+            filename=file.filename,
+            content_type=file.content_type or "application/octet-stream",
+            company_id=cid,
+        )
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Failed to save file: {str(e)}")
+        logger.error(f"Upload failed: {e}")
+        raise HTTPException(status_code=500, detail=f"Upload failed: {str(e)}")
 
-    queued = publish_task("ingestion", {"file_path": file_path, "file_id": file_id})
-    if queued:
-        return {
-            "message": "File queued for processing",
-            "file_id": file_id,
-            "filename": file.filename,
-            "status": "queued",
-        }
+    return result
 
-    try:
-        chunks = ingest_file(file_path)
-        num_vectors = upsert_documents(chunks)
-        return {
-            "message": "File processed successfully",
-            "file_id": file_id,
-            "filename": file.filename,
-            "chunks": len(chunks),
-            "vectors_stored": num_vectors,
-            "status": "completed",
-        }
-    except Exception as e:
-        logger.error(f"Ingestion failed: {e}")
-        raise HTTPException(status_code=500, detail=f"Processing failed: {str(e)}")
+
+@router.get("/upload/status/{task_id}")
+async def upload_status(task_id: str):
+    """Check the status of an async embedding task."""
+    return document_service.get_task_status(task_id)

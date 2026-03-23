@@ -214,12 +214,3 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
-
-# Chroma (local vector DB)
-.chroma/
-
-# Upload data
-data/uploads/
-
-# Docker
-*.tar

@@ -1,0 +1,49 @@
+.git
+.gitignore
+.env
+.env.*
+.venv
+venv
+__pycache__
+.pytest_cache
+.mypy_cache
+.ruff_cache
+
+# Editor / tooling
+.vscode
+.idea
+.cursor
+terminals
+mcps
+agent-transcripts
+
+# Python artifacts
+*.pyc
+*.pyo
+*.pyd
+*.log
+*.coverage
+dist
+build
+
+# Node / JS
+node_modules
+
+# Data / indices / DB files
+data
+.chroma
+pgdata
+*.db
+*.sqlite
+*.sqlite3
+*.parquet
+*.csv
+*.json
+*.pkl
+*.pt
+*.onnx
+*.h5
+*.zip
+*.tar
+*.gz
+
