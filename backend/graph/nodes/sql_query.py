@@ -4,6 +4,7 @@ import logging
 from typing import Any, Optional
 
 from backend.config.settings import get_settings
+from backend.services.sql_generation import run_sql_agent
 from backend.database.connection import SessionLocal
 from backend.database.models import Company, Expense, Invoice, Payroll, Transaction
 from backend.graph.state import GraphState
@@ -169,6 +170,93 @@ def _build_chart_spec(chart_type: str, data: dict) -> dict:
     return {}
 
 
+def _chart_spec_from_agent_rows(rows: list[dict]) -> dict:
+    """Build the same Plotly-shaped spec as _build_chart_spec from raw SQL rows."""
+    if not rows or len(rows[0]) < 2:
+        return {}
+
+    keys = list(rows[0].keys())
+
+    def _is_num(v) -> bool:
+        return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+    numeric_keys: list[str] = []
+    for k in keys:
+        if all(_is_num(r.get(k)) for r in rows):
+            numeric_keys.append(k)
+    if not numeric_keys:
+        return {}
+    label_keys = [k for k in keys if k not in numeric_keys]
+    if not label_keys:
+        return {}
+
+    x_key = label_keys[0]
+    for pref in ("month", "period", "date", "category", "status", "department", "name", "label"):
+        found = False
+        for lk in label_keys:
+            if pref in lk.lower():
+                x_key = lk
+                found = True
+                break
+        if found:
+            break
+
+    y_key = numeric_keys[0]
+    for pref in ("total", "sum", "amount", "expenses", "revenue", "gross", "count"):
+        found = False
+        for nk in numeric_keys:
+            if pref in nk.lower():
+                y_key = nk
+                found = True
+                break
+        if found:
+            break
+
+    x_vals: list[str] = []
+    for r in rows:
+        v = r.get(x_key)
+        if v is None:
+            x_vals.append("")
+        else:
+            s = str(v)
+            if len(s) >= 10 and s[4] == "-" and s[7] == "-":
+                s = s[:7]
+            x_vals.append(s)
+
+    y_vals = [float(r.get(y_key) or 0) for r in rows]
+
+    looks_like_months = bool(x_vals) and all(
+        len(x) == 7 and x[4] == "-" and x[:4].isdigit() for x in x_vals if x
+    )
+
+    if (
+        not looks_like_months
+        and len(rows) <= 10
+        and len(label_keys) == 1
+        and len(numeric_keys) == 1
+    ):
+        return {
+            "type": "pie",
+            "title": f"{y_key.replace('_', ' ').title()} by {x_key.replace('_', ' ').title()}",
+            "labels": x_vals,
+            "values": y_vals,
+        }
+
+    title = y_key.replace("_", " ").title()
+    if looks_like_months:
+        title = f"Monthly {title}"
+
+    return {
+        "type": "bar",
+        "title": title,
+        "x": x_vals,
+        "y": y_vals,
+        "x_label": x_key.replace("_", " ").title(),
+        "y_label": y_key.replace("_", " ").title(),
+        "color": "#F44336",
+    }
+
+
 # ── text summary builder ──────────────────────────────────────────────────────
 
 def _build_text_summary(chart_type: str, data: dict, company_name: str) -> str:
@@ -258,6 +346,7 @@ def sql_query(state: GraphState) -> dict:
                 "sql_result": "{}",
                 "chart_data": "{}",
                 "tool_output": msg,
+                "generated_sql": None,
             }
 
         companies = db.query(Company).filter(Company.id.in_(company_ids)).all()
@@ -265,6 +354,27 @@ def sql_query(state: GraphState) -> dict:
             company_name = companies[0].name
         else:
             company_name = "Your organizations: " + ", ".join(c.name for c in companies)
+
+        if settings.SQL_AGENT_ENABLED and settings.MISTRAL_API_KEY:
+            agent_out = run_sql_agent(effective, company_ids)
+            if agent_out["ok"]:
+                chart_spec = _chart_spec_from_agent_rows(agent_out["rows"])
+                return {
+                    "generation": agent_out["answer_markdown"],
+                    "question": q,
+                    "documents": [],
+                    "citations": [
+                        {
+                            "source": "PostgreSQL (LLM-generated SQL)",
+                            "content": (agent_out.get("generated_sql") or "")[:2000],
+                        }
+                    ],
+                    "sql_result": json.dumps(agent_out["rows"]),
+                    "chart_data": json.dumps(chart_spec),
+                    "tool_output": agent_out["answer_markdown"],
+                    "generated_sql": agent_out.get("generated_sql"),
+                }
+            logger.info("SQL agent fallback to ORM charts: %s", agent_out.get("error"))
 
         chart_type = _detect_chart_type(effective)
 
@@ -281,6 +391,7 @@ def sql_query(state: GraphState) -> dict:
                 "sql_result": json.dumps(data),
                 "chart_data": json.dumps(chart_spec),
                 "tool_output": text_summary,
+                "generated_sql": None,
             }
 
         # Fallback: general financial summary
@@ -308,6 +419,7 @@ def sql_query(state: GraphState) -> dict:
             "sql_result": json.dumps({"revenue": total_rev, "expenses": total_exp}),
             "chart_data": json.dumps({}),
             "tool_output": summary,
+            "generated_sql": None,
         }
 
     except Exception as e:
@@ -321,6 +433,7 @@ def sql_query(state: GraphState) -> dict:
             "sql_result": "{}",
             "chart_data": "{}",
             "tool_output": error_msg,
+            "generated_sql": None,
         }
     finally:
         db.close()

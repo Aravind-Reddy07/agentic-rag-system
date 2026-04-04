@@ -1,6 +1,6 @@
 import json
 import logging
-from typing import List, Optional
+from typing import List, Optional, Union
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
@@ -57,7 +57,9 @@ class QueryResponse(BaseModel):
     session_id: str
     cached: bool = False
     chart_data: Optional[dict] = None
-    sql_result: Optional[dict] = None
+    # ORM chart path returns a dict; SQL agent returns a list of row dicts.
+    sql_result: Optional[Union[dict, list]] = None
+    generated_sql: Optional[str] = None
 
 
 @router.post("/query", response_model=QueryResponse)
@@ -93,6 +95,7 @@ async def query_rag(
                 cached=True,
                 chart_data=data.get("chart_data"),
                 sql_result=data.get("sql_result"),
+                generated_sql=data.get("generated_sql"),
             )
 
     try:
@@ -113,6 +116,7 @@ async def query_rag(
                 "retry_count": 0,
                 "sql_result": None,
                 "chart_data": None,
+                "generated_sql": None,
             }
         )
     except Exception as e:
@@ -141,6 +145,8 @@ async def query_rag(
         except Exception:
             sql_result = None
 
+    generated_sql = result.get("generated_sql")
+
     meta = None
     if citations or chart_data is not None:
         meta = {}
@@ -162,6 +168,7 @@ async def query_rag(
                     "citations": citations,
                     "chart_data": chart_data,
                     "sql_result": sql_result,
+                    "generated_sql": generated_sql,
                 }),
             )
         except Exception:
@@ -173,4 +180,5 @@ async def query_rag(
         session_id=session_id,
         chart_data=chart_data,
         sql_result=sql_result,
+        generated_sql=generated_sql,
     )

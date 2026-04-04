@@ -24,3 +24,4 @@ class GraphState(TypedDict):
     # SQL / chart extensions
     sql_result: Optional[str]   # JSON string of raw query data
     chart_data: Optional[str]   # JSON string of Plotly chart spec
+    generated_sql: NotRequired[Optional[str]]  # LLM-generated SELECT when SQL agent runs

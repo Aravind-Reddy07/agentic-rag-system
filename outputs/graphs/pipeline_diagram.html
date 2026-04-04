@@ -61,9 +61,9 @@
 </head>
 <body>
   <header>
-    <h1>FinBot — Agentic RAG pipeline (detailed, compact TB)</h1>
+    <h1>FinBot — Agentic RAG pipeline (SQL agent steps + compact TB)</h1>
     <p>
-      Same detail as the long horizontal diagram (grading + quality loop), but <strong>top-down</strong> like <code>rag_pipeline.png</code> so it stays narrow. Large type (20px). Zoom with Ctrl/Cmd + scroll.
+      Top-down layout like <code>rag_pipeline.png</code>. <strong>SQL agent</strong> is expanded into generate, validate, execute, and chart steps. Large type (20px). Zoom with Ctrl/Cmd + scroll.
     </p>
     <p class="hint">Print to PDF from the browser for a crisp vector-ish export. Source: <code>outputs/graphs/finbot_rag_pipeline.mmd</code></p>
   </header>
@@ -83,7 +83,7 @@ flowchart TB
 
   R --> RET[Retrieve Pinecone]
   R --> WSD[Web search Tavily]
-  R --> SQL[SQL query node]
+  R --> SQ1[SQL agent: generate SELECT - Mistral LLM]
   R --> FT[Financial tool node]
 
   RET --> GRADE[Grade documents retrieval_grader]
@@ -101,7 +101,11 @@ flowchart TB
   AG -->|yes| E
   AG -->|no not useful| WSD
 
-  SQL --> E
+  SQ1 --> SQ2[SQL agent: validate SELECT + tenant scope]
+  SQ2 --> SQ3[SQL agent: execute read-only Postgres]
+  SQ3 --> SQ4[SQL agent: JSON-safe rows + chart_data infer]
+  SQ4 --> E
+
   FT --> E
 `.trim();
 

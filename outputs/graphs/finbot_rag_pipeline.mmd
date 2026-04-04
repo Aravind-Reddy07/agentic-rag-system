@@ -1,14 +1,14 @@
-%% FinBot RAG - detailed logic, compact layout (TB like rag_pipeline.png)
-%% backend/graph/workflow.py + expanded check_generation_quality / grade_documents
+%% FinBot RAG - detailed logic, compact TB (backend/graph/workflow.py)
+%% SQL agent steps: backend/services/sql_generation.py + sql_query node chart inference
 %% Zoom: outputs/graphs/pipeline_diagram.html
-%%{init: {"theme": "neutral", "flowchart": {"htmlLabels": true, "curve": "linear", "padding": 16, "nodeSpacing": 36, "rankSpacing": 48, "useMaxWidth": true}, "themeVariables": {"fontSize": "15px", "fontFamily": "ui-sans-serif, system-ui, sans-serif"}}%%
+%%{init: {"theme": "neutral", "flowchart": {"htmlLabels": true, "curve": "linear", "padding": 16, "nodeSpacing": 34, "rankSpacing": 44, "useMaxWidth": true}, "themeVariables": {"fontSize": "14px", "fontFamily": "ui-sans-serif, system-ui, sans-serif"}}%%
 
 flowchart TB
   U([User + optional conversation context]) --> R{{LLM Router}}
 
   R --> RET[Retrieve Pinecone]
   R --> WSD[Web search Tavily]
-  R --> SQL[SQL query node]
+  R --> SQ1[SQL agent - generate SELECT - Mistral LLM]
   R --> FT[Financial tool node]
 
   RET --> GRADE[Grade documents retrieval_grader]
@@ -26,5 +26,9 @@ flowchart TB
   AG -->|yes| E
   AG -->|no not useful| WSD
 
-  SQL --> E
+  SQ1 --> SQ2[SQL agent - validate SELECT + tenant scope]
+  SQ2 --> SQ3[SQL agent - execute read-only Postgres]
+  SQ3 --> SQ4[SQL agent - JSON-safe rows + chart_data infer]
+  SQ4 --> E
+
   FT --> E

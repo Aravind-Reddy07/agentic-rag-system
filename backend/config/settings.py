@@ -43,6 +43,8 @@ class Settings(BaseSettings):
 
     # Database (PostgreSQL)
     DATABASE_URL: str = "postgresql://finbot:aravind1234@localhost:5432/finbot"
+    # LLM generates SELECTs (see backend/services/sql_generation.py); falls back to keyword ORM if False or on error
+    SQL_AGENT_ENABLED: bool = True
 
     # App
     APP_NAME: str = "FinBot AI"
