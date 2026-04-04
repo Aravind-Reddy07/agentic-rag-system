@@ -1,0 +1,30 @@
+%% FinBot RAG - detailed logic, compact layout (TB like rag_pipeline.png)
+%% backend/graph/workflow.py + expanded check_generation_quality / grade_documents
+%% Zoom: outputs/graphs/pipeline_diagram.html
+%%{init: {"theme": "neutral", "flowchart": {"htmlLabels": true, "curve": "linear", "padding": 16, "nodeSpacing": 36, "rankSpacing": 48, "useMaxWidth": true}, "themeVariables": {"fontSize": "15px", "fontFamily": "ui-sans-serif, system-ui, sans-serif"}}%%
+
+flowchart TB
+  U([User + optional conversation context]) --> R{{LLM Router}}
+
+  R --> RET[Retrieve Pinecone]
+  R --> WSD[Web search Tavily]
+  R --> SQL[SQL query node]
+  R --> FT[Financial tool node]
+
+  RET --> GRADE[Grade documents retrieval_grader]
+  GRADE --> WF{{web_search flag decide_after_grading}}
+  WF -->|true| WSD
+  WF -->|false| GEN[Generate]
+
+  WSD --> GEN
+
+  GEN --> RZ{{retry_count >= MAX_RETRIES 3}}
+  RZ -->|yes return useful| E([END])
+  RZ -->|no| HG{{hallucination_grader grounded}}
+  HG -->|no not supported| GEN
+  HG -->|yes| AG{{answer_grader useful}}
+  AG -->|yes| E
+  AG -->|no not useful| WSD
+
+  SQL --> E
+  FT --> E

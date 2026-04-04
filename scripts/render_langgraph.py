@@ -8,7 +8,11 @@ Usage:
 
 Outputs:
   outputs/graphs/rag_pipeline.png
-  outputs/graphs/rag_pipeline.mmd  (Mermaid source; written if PNG fails)
+  outputs/graphs/rag_pipeline_detailed.png  (from outputs/graphs/finbot_rag_pipeline.mmd)
+
+Also maintained by hand (large text, zoom):
+  outputs/graphs/pipeline_diagram.html  — open in a browser for readable diagram
+  outputs/graphs/finbot_rag_pipeline.mmd — Mermaid source for README / exports
 """
 
 from __future__ import annotations
@@ -64,52 +68,38 @@ def main() -> None:
 
 
 def _render_detailed_decision_graph(*, out_dir: Path) -> None:
-    """Render a clearer decision graph (explicit grading decisions).
+    """Render the hand-authored Mermaid (large labels, matches workflow.py).
 
-    The default LangGraph-rendered image is accurate but hides branch logic inside
-    `check_generation_quality()`. This explicit Mermaid diagram shows:
-    - retrieval grading decision
-    - hallucination grounded decision
-    - answer usefulness decision
-    - retry cap behavior
+    For best readability, open ``outputs/graphs/pipeline_diagram.html`` in a browser
+    (22px fonts, zoom). PNG export via mermaid.ink may still look small — prefer HTML/PDF.
     """
     from langchain_core.runnables.graph_mermaid import draw_mermaid_png
 
-    mermaid = """
-flowchart LR
-  A([User question]) --> B{Router}
-  B -->|sql_query| C[SQL Query Node]
-  B -->|financial_tool| D[Financial Tool Node]
-  B -->|vectorstore| E[Retrieve from Pinecone]
-  B -->|web_search| F[Web Search Node]
+    repo_root = Path(__file__).resolve().parent.parent
+    mmd_path = repo_root / "outputs" / "graphs" / "finbot_rag_pipeline.mmd"
+    if not mmd_path.is_file():
+        raise FileNotFoundError(
+            f"Missing {mmd_path}. Restore finbot_rag_pipeline.mmd from the repo."
+        )
+    mermaid = mmd_path.read_text(encoding="utf-8")
+    # Strip human-only %% comment lines; keep %%{init: ...}%% directives.
+    lines = []
+    for line in mermaid.splitlines():
+        s = line.strip()
+        if s.startswith("%%") and not s.startswith("%%{"):
+            continue
+        lines.append(line)
+    mermaid_clean = "\n".join(lines).strip()
 
-  E -.->|relevance check| G{Docs relevant retrieval_grader}
-  G -.->|yes| H[Generate Answer]
-  G -.->|no| F
-  F --> H
-
-  H -.->|hallucination check| I{Grounded in docs hallucination_grader}
-  I -.->|no: not supported| H
-  I -.->|yes| J{Answers question answer_grader}
-  J -.->|yes: useful| K([END])
-  J -.->|no: not useful| F
-
-  H -.->|retry check| L{Retry count reached limit}
-  L -.->|yes| K
-  L -.->|no| I
-
-  C --> K
-  D --> K
-"""
     out_dir.mkdir(parents=True, exist_ok=True)
     out = out_dir / "rag_pipeline_detailed.png"
     draw_mermaid_png(
-        mermaid_syntax=mermaid,
+        mermaid_syntax=mermaid_clean,
         output_file_path=str(out),
         max_retries=5,
         retry_delay=2.0,
     )
-    print(f"[ok] wrote {out}")
+    print(f"[ok] wrote {out} (source: {mmd_path})")
 
 
 if __name__ == "__main__":
